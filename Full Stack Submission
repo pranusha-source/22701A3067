@@ -1,0 +1,220 @@
+Develop a HTTP  URL Shortener Microservice
+
+            url-shortener/
+            │
+           backend/
+                package.json
+                server.js
+           
+             frontend/
+               package.json
+               public/
+               src/
+               App.js
+              index.js
+              components/
+                ShortenerForm.js
+SERVER JS 
+import express from 'express';
+import bodyParser from 'body-parser';
+import cors from 'cors';
+import { nanoid } from 'nanoid';
+
+const app = express();
+const PORT = 5000;
+
+const urlDatabase = {};
+
+app.use(cors());
+app.use(bodyParser.json());
+
+app.post('/shorten', (req, res) => {
+  const { longUrl } = req.body;
+  if (!longUrl) return res.status(400).json({ error: 'longUrl is required' });
+
+  const shortCode = nanoid(6);
+  urlDatabase[shortCode] = longUrl;
+
+  res.json({ shortUrl: `http://localhost:${PORT}/${shortCode}` });
+});
+
+
+app.get('/:code', (req, res) => {
+  const { code } = req.params;
+  const longUrl = urlDatabase[code];
+
+  if (longUrl) res.redirect(longUrl);
+  else res.status(404).json({ error: 'Short URL not found' });
+});
+
+app.listen(PORT, () => {
+  console.log(`Backend running at http://localhost:${PORT}`);
+});
+
+FRONT END SHORENER FORM
+
+import React, { useState } from 'react';
+import axios from 'axios';
+
+const ShortenerForm = () => {
+  const [longUrl, setLongUrl] = useState('');
+  const [shortUrl, setShortUrl] = useState('');
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const res = await axios.post('http://localhost:5000/shorten', { longUrl });
+      setShortUrl(res.data.shortUrl);
+    } catch (err) {
+      alert('Error creating short URL');
+    }
+  };
+
+  return (
+    <div style={{ textAlign: 'center', marginTop: '50px' }}>
+      <h2>React URL Shortener</h2>
+      <form onSubmit={handleSubmit}>
+        <input
+          type="url"
+          placeholder="Enter long URL"
+          value={longUrl}
+          onChange={(e) => setLongUrl(e.target.value)}
+          required
+          style={{ width: '300px', padding: '8px' }}
+        />
+        <button type="submit" style={{ padding: '8px 16px', marginLeft: '10px' }}>Shorten</button>
+      </form>
+      {shortUrl && (
+        <p>
+          Short URL: <a href={shortUrl} target="_blank">{shortUrl}</a>
+        </p>
+      )}
+    </div>
+  );
+};
+
+export default ShortenerForm;
+
+
+APP JS
+
+import React from 'react';
+import ShortenerForm from './components/ShortenerForm';
+
+function App() {
+  return (
+    <div>
+      <ShortenerForm />
+    </div>
+  );
+}
+
+export default App;
+
+INDEX JS
+
+import React from 'react';
+import ReactDOM from 'react-dom/client';
+import App from './App';
+
+const root = ReactDOM.createRoot(document.getElementById('root'));
+root.render(<App />);
+
+
+RUN CODE
+
+cd backend
+npm install
+node server.js
+
+DEVELOP AREACT URL SHORTENER WEB APPP
+
+import java.io.*;
+import java.net.*;
+import java.util.*;
+import com.sun.net.httpserver.*;
+
+public class UrlShortener {
+    private static final Map<String, String> urlMap = new HashMap<>();
+    private static final Map<String, Integer> clickMap = new HashMap<>();
+    private static final String BASE_URL = "http://localhost:8000/";
+
+    public static void main(String[] args) throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress(8000), 0);
+
+        // API: Shorten URL
+        server.createContext("/shorten", exchange -> {
+            if ("POST".equals(exchange.getRequestMethod())) {
+                InputStreamReader isr = new InputStreamReader(exchange.getRequestBody(), "utf-8");
+                BufferedReader br = new BufferedReader(isr);
+                String longUrl = br.readLine();
+
+                String shortId = Integer.toHexString(longUrl.hashCode()).substring(0, 6);
+                urlMap.put(shortId, longUrl);
+                clickMap.put(shortId, 0);
+
+                log("Shortened: " + longUrl + " -> " + BASE_URL + shortId);
+
+                String response = "{ \"shortUrl\": \"" + BASE_URL + shortId + "\" }";
+                exchange.sendResponseHeaders(200, response.getBytes().length);
+                OutputStream os = exchange.getResponseBody();
+                os.write(response.getBytes());
+                os.close();
+            } else {
+                exchange.sendResponseHeaders(405, -1);
+            }
+        });
+
+        // API: Redirect
+        server.createContext("/", exchange -> {
+            String path = exchange.getRequestURI().getPath().substring(1);
+            if (urlMap.containsKey(path)) {
+                String originalUrl = urlMap.get(path);
+                clickMap.put(path, clickMap.get(path) + 1);
+
+                log("Redirect: " + path + " -> " + originalUrl);
+
+                exchange.getResponseHeaders().add("Location", originalUrl);
+                exchange.sendResponseHeaders(302, -1);
+            } else {
+                String response = "URL not found!";
+                exchange.sendResponseHeaders(404, response.getBytes().length);
+                OutputStream os = exchange.getResponseBody();
+                os.write(response.getBytes());
+                os.close();
+            }
+        });
+
+        // API: Analytics
+        server.createContext("/analytics", exchange -> {
+            if ("GET".equals(exchange.getRequestMethod())) {
+                String query = exchange.getRequestURI().getQuery(); // e.g. ?id=abc123
+                String id = query != null && query.startsWith("id=") ? query.substring(3) : "";
+
+                if (urlMap.containsKey(id)) {
+                    String response = "{ \"originalUrl\": \"" + urlMap.get(id) + "\", " +
+                            "\"shortUrl\": \"" + BASE_URL + id + "\", " +
+                            "\"clicks\": " + clickMap.get(id) + " }";
+
+                    log("Analytics requested for " + id);
+
+                    exchange.sendResponseHeaders(200, response.getBytes().length);
+                    OutputStream os = exchange.getResponseBody();
+                    os.write(response.getBytes());
+                    os.close();
+                } else {
+                    exchange.sendResponseHeaders(404, -1);
+                }
+            } else {
+                exchange.sendResponseHeaders(405, -1);
+            }
+        });
+
+        log("Server started at " + BASE_URL);
+        server.start();
+    }
+
+    private static void log(String message) {
+        System.out.println("[LOG] " + new Date() + " - " + message);
+    }
+}
